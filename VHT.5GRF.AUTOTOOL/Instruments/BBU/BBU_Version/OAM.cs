@@ -743,6 +743,8 @@ namespace _5GAutoTool
                     try
                     {
                         var json = Newtonsoft.Json.Linq.JObject.Parse(received);
+                        Log($"[RXSENS] Expected StreamIndex = {streamIndex}");
+                        Log($"[RXSENS] Raw OAM response = {received}");
 
                         int status = json.Value<int>("status");
 
@@ -762,39 +764,81 @@ namespace _5GAutoTool
 
                         foreach (var item in data)
                         {
-                            string rx = item["RX"]?.ToString();
-                            string rawTP = item["TP "]?.ToString();
+                            string rx = item["RX"]?.ToString().Trim();
 
-                            //Log($"[RXSENS] RX={rx}, Raw TP={rawTP}");
+                            string rawTP = item["TP "]?.ToString()
+                                        ?? item["TP"]?.ToString();
 
-                            // Tạm thời lấy RX1
-                            //if (rx != "1")
-                            // continue;
-                            // Lấy đúng RX theo StreamIndex của port đang đo
-                            // Lấy đúng RX theo StreamIndex (1–8)
-                            if (rx != streamIndex.ToString(
-                                    System.Globalization.CultureInfo.InvariantCulture))
+                            Log($"[RXSENS] Expected RX={streamIndex}, " +
+                                $"Actual RX=[{rx}], Raw TP=[{rawTP}]");
+
+                            if (!int.TryParse(rx, out int rxIndex))
                                 continue;
-                            string tpText = rawTP?.Replace("%", "").Trim();
+
+                            if (rxIndex != streamIndex)
+                                continue;
+
+                            if (string.IsNullOrWhiteSpace(rawTP))
+                                continue;
+
+                            string tpText = rawTP.Replace("%", "").Trim();
 
                             if (double.TryParse(
                                 tpText,
                                 System.Globalization.NumberStyles.Float,
                                 System.Globalization.CultureInfo.InvariantCulture,
-                                out double tpValue))
+                                out double tpValue)
+                                && tpValue >= 0
+                                && tpValue <= 100)
                             {
                                 TP = tpValue.ToString(
                                     "0.######",
                                     System.Globalization.CultureInfo.InvariantCulture);
 
-                                Log($"[RXSENS] RX={rx}, TP={TP}%");
+                                Log($"[RXSENS] RX={rxIndex}, TP={TP}%");
 
                                 return;
                             }
                         }
-
-                        Log("[RXSENS] Cannot find valid TP for RX1.");
+                        
+                        Log($"[RXSENS] Cannot find valid TP for RX{streamIndex}.");
                     }
+
+                    //    foreach (var item in data)
+                    //    {
+                    //        string rx = item["RX"]?.ToString();
+                    //        string rawTP = item["TP "]?.ToString();
+
+                    //        //Log($"[RXSENS] RX={rx}, Raw TP={rawTP}");
+
+                    //        // Tạm thời lấy RX1
+                    //        //if (rx != "1")
+                    //        // continue;
+                    //        // Lấy đúng RX theo StreamIndex của port đang đo
+                    //        // Lấy đúng RX theo StreamIndex (1–8)
+                    //        if (rx != streamIndex.ToString(
+                    //                System.Globalization.CultureInfo.InvariantCulture))
+                    //            continue;
+                    //        string tpText = rawTP?.Replace("%", "").Trim();
+
+                    //        if (double.TryParse(
+                    //            tpText,
+                    //            System.Globalization.NumberStyles.Float,
+                    //            System.Globalization.CultureInfo.InvariantCulture,
+                    //            out double tpValue))
+                    //        {
+                    //            TP = tpValue.ToString(
+                    //                "0.######",
+                    //                System.Globalization.CultureInfo.InvariantCulture);
+
+                    //            Log($"[RXSENS] RX={rx}, TP={TP}%");
+
+                    //            return;
+                    //        }
+                    //    }
+
+                    //    Log("[RXSENS] Cannot find valid TP.");
+                    //}
                     catch (Exception ex)
                     {
                         Log("[RXSENS] JSON parse error: " + ex.Message);

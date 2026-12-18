@@ -2248,7 +2248,8 @@ namespace _5GAutoTool
         //TODO: MINHNT59 - Format Log & error message
         private void Log(string message)
         {
-            Log(message);
+            //Log(message);
+            log.Log(message, LogLevel.INFO);
         }
         private void LogDashedLine(string message = "")
         {

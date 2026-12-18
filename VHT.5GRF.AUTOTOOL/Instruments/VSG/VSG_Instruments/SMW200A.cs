@@ -625,12 +625,14 @@ namespace _5GAutoTool
                 bool tmp = SendCmdStatus(cmd);
                 if (tmp)
                 {
-                    Log($"{Alias} SMW Set RBOffset at: {rbOffset}");
+                    //Log($"{Alias} SMW Set RBOffset at: {rbOffset}");
+                    Log($"SMW Source{sour} Set RBOffset at: {rbOffset}");
                 }
             }
             catch (Exception)
             {
-                Log($"{Alias} SMW Set RBOffset Fail");
+                //Log($"{Alias} SMW Set RBOffset Fail");
+                Log($"SMW Source{sour} Set RBOffset at: {rbOffset} Fail");
             }
         }
         // Phat song sin
@@ -687,7 +689,7 @@ namespace _5GAutoTool
 
         public void GeneralIMDSignalLower()
         {
-            string path = "/var/user/congnt52/GeneralIMD_low.savrcltxt";
+            string path = "/var/user/congnt52/50MHz/GeneralIMD_low.savrcltxt";
 
             string cmd = $":SYST:RCL '{path}'";
 
@@ -748,7 +750,7 @@ namespace _5GAutoTool
 
         public void NarrowBandUpperIMDSignal()
         {
-            string path = "/var/user/congnt52/50MHz/GeneralIMD_high.savrcltxt";
+            string path = "/var/user/congnt52/50MHz/NRBIMD_high.savrcltxt";
 
             string cmd = $":SYST:RCL '{path}'";
 
@@ -778,7 +780,7 @@ namespace _5GAutoTool
 
         public void NarrowBandLowerIMDSignal()
         {
-            string path = "/var/user/congnt52/50MHz/GeneralIMD_low.savrcltxt";
+            string path = "/var/user/congnt52/50MHz/NRBIMD_low.savrcltxt";
 
             string cmd = $":SYST:RCL '{path}'";
 

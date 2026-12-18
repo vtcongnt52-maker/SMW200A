@@ -100,7 +100,24 @@ namespace _5GAutoTool
                         : "LOWER";
 
                 Log($"[{mode}] PORT{setPort} {direction}: START");
+                if (isSmwDualSource &&
+    mode == "GenIMD" &&
+    direction == "UPPER")
+                {
+                    Log("[GenIMD] Cleaning previous OAM process");
 
+                    //bbu.STOP_L1TESTMAC();
+
+                    //bbu.StopProcess();
+                    if (isSmwDualSource)
+                        bbu.STOP_L1TESTMAC();
+                    else
+                        bbu.StopProcess();
+
+                    System.Threading.Thread.Sleep(3000);
+
+                    Log("[GenIMD] OAM cleanup requested");
+                }
                 Log($"[{mode}] WS={wsFreq} Hz, " +
                     $"IS={isFreq} Hz, CW={cwFreq} Hz");
 
@@ -274,7 +291,7 @@ namespace _5GAutoTool
 
                         vsg3.SetFreq(cwFreq);
 
-                        vsg3.SetPower(cwPower);
+                        vsg3.SetPower("-17");
 
                         // Chi bat RF sau khi xac nhan
                         // Frequency va Power da duoc set dung.
@@ -283,7 +300,7 @@ namespace _5GAutoTool
                         Log($"[{mode}] SGS100A CW Frequency = " +
                             $"{double.Parse(cwFreq) / 1e6} MHz");
 
-                        Log($"[{mode}] SGS100A CW Power = {cwPower} dBm");
+                        //Log($"[{mode}] SGS100A CW Power = {cwPower} dBm");
                     }
                     else
                     {
@@ -298,33 +315,158 @@ namespace _5GAutoTool
                     Log($"[{mode}] PORT{setPort} VSG3 ERROR: " +
                         ex.Message, LogLevel.ERROR);
 
-                    if (isSmwDualSource || !mainForm.AllowImdNoDevice)
-                        return;
+                    //if (isSmwDualSource || !mainForm.AllowImdNoDevice)
+                    //    return;
                 }
 
+                if (isSmwDualSource)
+                {
+                    Log($"[{mode}] Waiting RF stabilization: 5000 ms");
 
+                    System.Threading.Thread.Sleep(3000);
+                }
                 if (mainForm.measurementBackgroundWorker.CancellationPending)
                     return;
 
                 // Read actual throughput from BBU
-                try
-                {
-                    Log($"[{mode}] PORT{setPort} {direction}: Reading TP");
+                //try
+                //{
+                //    Log($"[{mode}] PORT{setPort} {direction}: Reading TP");
 
-                    bbu.NEW_RXSENS(
-                        Bandwidth,
-                        WsRBOffset,
-                        currPort.StreamIndex,
-                        out throughput);
+                //    bbu.NEW_RXSENS(
+                //        Bandwidth,
+                //        WsRBOffset,
+                //        currPort.StreamIndex,
+                //        out throughput);
 
-                    Log($"[{mode}] PORT{setPort} {direction}: " +
-                        $"Raw TP = [{throughput ?? "NULL"}]");
-                }
-                catch (Exception ex)
+                //    Log($"[{mode}] PORT{setPort} {direction}: " +
+                //        $"Raw TP = [{throughput ?? "NULL"}]");
+                //}
+                //catch (Exception ex)
+                //{
+                //    Log($"[{mode}] PORT{setPort} {direction}: " +
+                //        $"BBU ERROR: {ex.Message}", LogLevel.ERROR);
+                //}
+
+
+                // Read actual throughput from BBU
+                int maxAttempts = isSmwDualSource ? 3 : 1;
+
+                for (int attempt = 1; attempt <= maxAttempts; attempt++)
                 {
-                    Log($"[{mode}] PORT{setPort} {direction}: " +
-                        $"BBU ERROR: {ex.Message}", LogLevel.ERROR);
+                    if (mainForm.measurementBackgroundWorker.CancellationPending)
+                        return;
+
+                    throughput = "";
+
+                    try
+                    {
+                        Log($"[{mode}] PORT{setPort} {direction}: " +
+                            $"Reading TP - Attempt {attempt}/{maxAttempts}");
+
+                        var watch = System.Diagnostics.Stopwatch.StartNew();
+                        if (isSmwDualSource)
+                        {
+                            bool started = bbu.STR_RXSENS_V2(
+                                Bandwidth,
+                                WsRBOffset,
+                                currPort.StreamIndex);
+
+                            if (started)
+                            {
+                                System.Threading.Thread.Sleep(5000);
+
+                                bbu.RXSENS_V2(out throughput);
+                            }
+                            else
+                            {
+                                throughput = "";
+
+                                Log($"[{mode}] Start RXSENS_V2 FAIL",
+                                    LogLevel.ERROR);
+                            }
+                        }
+                        else
+                        {
+                            // Keep original topology.
+                            bbu.NEW_RXSENS(
+                                Bandwidth,
+                                WsRBOffset,
+                                currPort.StreamIndex,
+                                out throughput);
+                        }
+                        //bbu.NEW_RXSENS(
+                        //    Bandwidth,
+                        //    WsRBOffset,
+                        //    currPort.StreamIndex,
+                        //    out throughput);
+
+                        Log($"[{mode}] RXSENS elapsed: " +
+                            $"{watch.ElapsedMilliseconds} ms");
+
+                        Log($"[{mode}] PORT{setPort} {direction}: " +
+                            $"Raw TP = [{throughput ?? "NULL"}]");
+                    }
+                    catch (Exception ex)
+                    {
+                        throughput = "";
+
+                        Log($"[{mode}] BBU ERROR: {ex.Message}",
+                            LogLevel.ERROR);
+                    }
+
+                    // Validate throughput.
+                    double tpValue;
+
+                    bool validTP = double.TryParse(
+                        throughput,
+                        System.Globalization.NumberStyles.Float,
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        out tpValue)
+                        && tpValue >= 0
+                        && tpValue <= 100;
+
+                    // Valid result: stop retry, even if TP < 95%.
+                    if (validTP)
+                    {
+                        Log($"[{mode}] Valid TP received: {tpValue}%");
+                        break;
+                    }
+
+                    throughput = "";
+
+                    // No more retries.
+                    if (attempt >= maxAttempts)
+                    {
+                        Log($"[{mode}] OAM measurement failed after " +
+                            $"{maxAttempts} attempts", LogLevel.ERROR);
+                        break;
+                    }
+
+                    if (mainForm.measurementBackgroundWorker.CancellationPending)
+                        return;
+
+                    // Cleanup previous OAM measurement.
+                    Log($"[{mode}] Invalid TP. Cleaning OAM process...",
+                        LogLevel.WARN);
+
+                    try
+                    {
+                        bbu.StopProcess();
+                    }
+                    catch (Exception ex)
+                    {
+                        Log($"[{mode}] Cleanup ERROR: {ex.Message}",
+                            LogLevel.ERROR);
+                        break;
+                    }
+
+                    // Wait for DU to release the previous process.
+                    System.Threading.Thread.Sleep(3000);
+
+                    Log($"[{mode}] Retrying OAM measurement...");
                 }
+
 
                 if (!string.IsNullOrWhiteSpace(throughput))
                 {
@@ -374,7 +516,8 @@ namespace _5GAutoTool
                 {
                     try
                     {
-                        bbu.StopProcess();
+                        //bbu.StopProcess();
+                        bbu.STOP_L1TESTMAC();
                     }
                     catch (Exception ex)
                     {
